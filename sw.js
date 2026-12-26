@@ -1,5 +1,5 @@
 // Remonta o .data quebrado em partes (<50 MiB p/ GitHub) na hora do fetch.
-const PARTS = 6;
+const PARTS = 7;
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', event => {
