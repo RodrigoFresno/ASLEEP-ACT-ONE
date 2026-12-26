@@ -16,13 +16,13 @@
   <body>
     <div id="unity-container" class="unity-desktop">
       <canvas id="unity-canvas" width=960 height=600></canvas>
-      <div id="unity-loading-bar">
+      <div id="unity-loading-bar" style="width:min(92vw,360px);display:none;flex-direction:column;align-items:center;">
         <div id="unity-logo"></div>
-        <div id="unity-progress-bar-empty">
+        <div id="unity-progress-bar-empty" style="margin-left:0;">
           <div id="unity-progress-bar-full"></div>
         </div>
-        <div id="asleep-loading-text" style="position:relative;left:50%;transform:translateX(-50%);width:280px;margin-top:12px;text-align:center;color:#fff;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;">Carregando... 0%</div>
-        <div id="asleep-loading-hint" style="position:relative;left:50%;transform:translateX(-50%);width:280px;margin-top:4px;text-align:center;color:#aaa;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12px;">Na primeira vez baixa ~150 MB — melhor no Wi-Fi</div>
+        <div id="asleep-loading-text" style="width:100%;margin-top:14px;text-align:center;color:#fff;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:16px;">Preparando o download... 0%</div>
+        <div id="asleep-loading-hint" style="width:100%;margin-top:5px;text-align:center;color:#aaa;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12.5px;">Na primeira vez baixa ~150 MB — melhor no Wi-Fi</div>
       </div>
       <div id="unity-warning"> </div>
       <div id="unity-footer">
@@ -42,21 +42,57 @@
       var loadingHint = document.querySelector("#asleep-loading-hint");
       var shownProgress = 0;
       var loadingFailed = false;
+      var downloadDone = false;
+      var openingSince = 0;
+      var openingTimer = null;
+      function stageText() {
+        var pct = Math.floor(100 * shownProgress);
+        if (downloadDone) {
+          loadingText.textContent = "Download pronto — abrindo o jogo... " + pct + "%";
+        } else if (shownProgress > 0) {
+          loadingText.textContent = "Baixando o jogo... " + pct + "%";
+        } else {
+          loadingText.textContent = "Preparando o download... 0%";
+        }
+      }
       function showProgress(p) {
         if (loadingFailed) return;
         p = Math.max(0, Math.min(0.99, p));
         if (p <= shownProgress) return;
         shownProgress = p;
         progressBarFull.style.width = 100 * p + "%";
-        loadingText.textContent = "Carregando... " + Math.floor(100 * p) + "%";
+        stageText();
+      }
+      function fmtClock(ms) {
+        var t = Math.floor(ms / 1000);
+        var m = Math.floor(t / 60), sec = t % 60;
+        return m + ":" + (sec < 10 ? "0" : "") + sec;
+      }
+      function startOpeningStage() {
+        if (downloadDone) return;
+        downloadDone = true;
+        openingSince = Date.now();
+        stageText();
+        var tick = function() {
+          loadingHint.textContent = "Descompactando e preparando o menu · " + fmtClock(Date.now() - openingSince);
+        };
+        tick();
+        openingTimer = setInterval(tick, 500);
       }
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', function(event) {
           var d = event.data || {};
           if (d.type === 'asleep-data-progress' && d.total > 0) {
+            if (!downloadDone) {
+              var mb = Math.round(d.loaded / 1000000);
+              var totalMb = Math.round(d.total / 1000000);
+              loadingHint.textContent = mb + " de " + totalMb + " MB baixados";
+            }
             showProgress(0.85 * d.loaded / d.total);
+            if (d.loaded >= d.total) startOpeningStage();
           } else if (d.type === 'asleep-data-error') {
             loadingFailed = true;
+            if (openingTimer) clearInterval(openingTimer);
             loadingText.textContent = "Falhou o download. Feche e abra de novo no Wi-Fi.";
             loadingHint.style.display = "none";
           }
@@ -128,7 +164,7 @@
         canvas.style.height = "600px";
       }
 
-      loadingBar.style.display = "block";
+      loadingBar.style.display = "flex";
 
       var script = document.createElement("script");
       script.src = loaderUrl;
@@ -157,6 +193,7 @@
         createUnityInstance(canvas, config, (progress) => {
           showProgress(progress);
         }).then((unityInstance) => {
+          if (openingTimer) clearInterval(openingTimer);
           loadingBar.style.display = "none";
           fullscreenButton.onclick = () => {
             unityInstance.SetFullscreen(1);
