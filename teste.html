@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>Asleep - Ato 1 (diagnostico)</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css">
+      <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <style>html,body{margin:0;padding:0;background:#000;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#unity-canvas{touch-action:none}</style>
+  </head>
+  <body>
+    <div id="unity-container" class="unity-desktop">
+      <canvas id="unity-canvas" width=960 height=600></canvas>
+      <div id="unity-loading-bar" style="width:min(92vw,360px);display:none;flex-direction:column;align-items:center;">
+        <div id="unity-logo"></div>
+        <div id="unity-progress-bar-empty" style="margin-left:0;">
+          <div id="unity-progress-bar-full"></div>
+        </div>
+        <div id="asleep-loading-text" style="width:100%;margin-top:14px;text-align:center;color:#fff;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:16px;">Preparando o download... 0%</div>
+        <div id="asleep-loading-hint" style="width:100%;margin-top:5px;text-align:center;color:#aaa;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12.5px;">Na primeira vez baixa ~150 MB — melhor no Wi-Fi</div>
+      </div>
+      <div id="unity-warning"> </div>
+      <div id="unity-footer">
+        <div id="unity-webgl-logo"></div>
+        <div id="unity-fullscreen-button"></div>
+        <div id="unity-build-title">Asleep</div>
+      </div>
+    </div>
+
+    <div id="asleep-diag" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;pointer-events:none;background:rgba(0,0,0,0.82);color:#b6ffb6;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;line-height:1.35;padding:6px 8px;max-height:44vh;overflow:hidden;white-space:pre-wrap;word-break:break-all;"></div>
+    <script>
+    (function(){
+      var t0 = Date.now();
+      var lines = [];
+      var panel = document.getElementById('asleep-diag');
+      var lastUnity = -1, lastBand = -1, streamCount = 0, streamLogged = false;
+      function stamp(){
+        var ms = Date.now()-t0, s = Math.floor(ms/1000);
+        return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2)+"."+("00"+(ms%1000)).slice(-3);
+      }
+      function render(){ var maxL = Math.max(8, Math.floor(window.innerHeight*0.40/14.2)); panel.textContent = lines.slice(-maxL).join("\n"); }
+      window.__diag = function(msg){
+        msg = String(msg).replace(/\s+/g,' ').slice(0,190);
+        lines.push(stamp()+" "+msg);
+        if (lines.length > 300) lines = lines.slice(-300);
+        render();
+      };
+      var D = window.__diag;
+      D("=== DIAGNOSTICO ASLEEP ATO 1 ===");
+      var ua = navigator.userAgent || "";
+      var mOS = ua.match(/OS ([\d_]+) like Mac OS X/);
+      var mSaf = ua.match(/Version\/([\d.]+).*Safari/);
+      var mCri = ua.match(/CriOS\/([\d.]+)/);
+      D("UA: "+(ua.indexOf('iPhone')>=0?'iPhone':ua.slice(0,40))+
+        (mOS?" iOS "+mOS[1].replace(/_/g,'.'):"")+
+        (mCri?" Chrome "+mCri[1]:(mSaf?" Safari "+mSaf[1]:""))+
+        " tela "+window.innerWidth+"x"+window.innerHeight+
+        " dpr "+(window.devicePixelRatio||1)+
+        " cores "+(navigator.hardwareConcurrency||'?')+
+        (navigator.deviceMemory?" memDev "+navigator.deviceMemory+"GB":"")+
+        " standalone "+(((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone)?"sim":"nao"));
+      try {
+        if (navigator.storage && navigator.storage.estimate) {
+          navigator.storage.estimate().then(function(e){
+            D("storage: uso "+Math.round((e.usage||0)/1048576)+"MB quota "+Math.round((e.quota||0)/1048576)+"MB");
+          }).catch(function(e){ D("storage estimate erro: "+e); });
+        } else D("storage.estimate indisponivel");
+      } catch(e){ D("storage estimate excecao: "+e); }
+      try {
+        var c = document.createElement('canvas');
+        var gl = c.getContext('webgl2') || c.getContext('webgl');
+        if (!gl) D("WebGL teste: FALHOU (sem contexto)");
+        else {
+          var ext = gl.getExtension('WEBGL_debug_renderer_info');
+          var rend = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+          D("WebGL teste: ok "+(gl instanceof WebGL2RenderingContext?'webgl2':'webgl1')+" renderer "+String(rend).slice(0,80));
+          var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+        }
+      } catch(e){ D("WebGL teste excecao: "+e); }
+      function nomeUrl(u){
+        try { u = String(u); } catch(e){ return '?'; }
+        var i = u.indexOf('Build/'); if (i>=0) return u.slice(i);
+        i = u.indexOf('StreamingAssets/'); if (i>=0) return u.slice(i);
+        return u.split('/').pop().split('?')[0];
+      }
+      function ehBuild(u){ return String(u).indexOf('Build/')>=0; }
+      function ehStream(u){ return String(u).indexOf('StreamingAssets/')>=0; }
+      function contaStream(u){
+        streamCount++;
+        if (!streamLogged){ streamLogged = true; D("StreamingAssets 1o pedido: "+nomeUrl(u)); }
+      }
+      if (window.fetch) {
+        var origFetch = window.fetch;
+        window.fetch = function(input, init){
+          var url = (input && input.url) ? input.url : String(input);
+          if (ehStream(url)) contaStream(url);
+          var logar = ehBuild(url), ini = Date.now();
+          if (logar) D("fetch inicio "+nomeUrl(url));
+          return origFetch.apply(this, arguments).then(function(res){
+            if (logar) D("fetch fim "+nomeUrl(url)+" status "+res.status+" "+(Date.now()-ini)+"ms");
+            return res;
+          }, function(err){
+            if (logar) D("fetch ERRO "+nomeUrl(url)+" "+err+" "+(Date.now()-ini)+"ms");
+            throw err;
+          });
+        };
+      }
+      if (window.XMLHttpRequest) {
+        var XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function(method, url){
+          this.__diagUrl = String(url);
+          return XO.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function(){
+          var xhr = this, url = xhr.__diagUrl || '';
+          if (ehStream(url)) contaStream(url);
+          if (ehBuild(url)) {
+            var ini = Date.now();
+            D("XHR inicio "+nomeUrl(url));
+            ['load','error','timeout','abort'].forEach(function(ev){
+              xhr.addEventListener(ev, function(){
+                D("XHR "+ev+" "+nomeUrl(url)+" status "+xhr.status+" "+(Date.now()-ini)+"ms");
+              });
+            });
+          }
+          return XS.apply(this, arguments);
+        };
+      }
+      var lastConsole = '';
+      ['error','warn'].forEach(function(nivel){
+        var orig = console[nivel];
+        console[nivel] = function(){
+          try {
+            var txt = Array.prototype.map.call(arguments, function(a){
+              return (a && a.message) ? a.message : String(a);
+            }).join(' ').slice(0,170);
+            if (txt !== lastConsole){ lastConsole = txt; D("console."+nivel+": "+txt); }
+          } catch(e){}
+          return orig.apply(console, arguments);
+        };
+      });
+      window.addEventListener('error', function(e){
+        D("window.onerror: "+(e.message||e.type)+" @"+(e.filename?nomeUrl(e.filename):'?')+":"+(e.lineno||'?'));
+      });
+      window.addEventListener('unhandledrejection', function(e){
+        D("unhandledrejection: "+String(e.reason && e.reason.message || e.reason).slice(0,170));
+      });
+      document.addEventListener('visibilitychange', function(){ D("visibility: "+document.visibilityState); });
+      window.addEventListener('pagehide', function(){ D("pagehide"); });
+      var marcos = [0,25,50,75,100], marcoIdx = 0;
+      window.__diagData = function(d){
+        var pct = Math.floor(100*d.loaded/d.total);
+        while (marcoIdx < marcos.length && pct >= marcos[marcoIdx]) {
+          D(".data download "+marcos[marcoIdx]+"% ("+Math.round(d.loaded/1048576)+"/"+Math.round(d.total/1048576)+"MB)");
+          marcoIdx++;
+        }
+      };
+      window.__diagUnityProgress = function(p){
+        var band = Math.floor(p*20);
+        if ((band !== lastBand && band % 1 === 0) || (p > 0.85 && Math.abs(p-lastUnity) > 0.001)) {
+          if (band !== lastBand || p > 0.85) D("Unity progresso "+(100*p).toFixed(1)+"%");
+          lastBand = band;
+        }
+        lastUnity = p;
+      };
+      setInterval(function(){
+        var heap = (performance && performance.memory) ? " heapJS "+Math.round(performance.memory.usedJSHeapSize/1048576)+"MB" : "";
+        D("heartbeat ultimoUnity "+(lastUnity<0?'--':(100*lastUnity).toFixed(1)+'%')+
+          " barra "+Math.floor(100*(window.shownProgress||0))+"%"+
+          " downloadPronto "+(window.downloadDone?'sim':'nao')+
+          " streaming "+streamCount+heap);
+      }, 5000);
+    })();
+    </script>
+    <script>
+      var container = document.querySelector("#unity-container");
+      var canvas = document.querySelector("#unity-canvas");
+      var loadingBar = document.querySelector("#unity-loading-bar");
+      var progressBarFull = document.querySelector("#unity-progress-bar-full");
+      var fullscreenButton = document.querySelector("#unity-fullscreen-button");
+      var warningBanner = document.querySelector("#unity-warning");
+      var loadingText = document.querySelector("#asleep-loading-text");
+      var loadingHint = document.querySelector("#asleep-loading-hint");
+      var shownProgress = 0;
+      var loadingFailed = false;
+      var downloadDone = false;
+      var openingSince = 0;
+      var openingTimer = null;
+      function stageText() {
+        var pct = Math.floor(100 * shownProgress);
+        if (downloadDone) {
+          loadingText.textContent = "Download pronto — abrindo o jogo... " + pct + "%";
+        } else if (shownProgress > 0) {
+          loadingText.textContent = "Baixando o jogo... " + pct + "%";
+        } else {
+          loadingText.textContent = "Preparando o download... 0%";
+        }
+      }
+      function showProgress(p) {
+        if (loadingFailed) return;
+        p = Math.max(0, Math.min(0.99, p));
+        if (p <= shownProgress) return;
+        shownProgress = p;
+        progressBarFull.style.width = 100 * p + "%";
+        stageText();
+      }
+      function fmtClock(ms) {
+        var t = Math.floor(ms / 1000);
+        var m = Math.floor(t / 60), sec = t % 60;
+        return m + ":" + (sec < 10 ? "0" : "") + sec;
+      }
+      function startOpeningStage() {
+        if (downloadDone) return;
+        downloadDone = true;
+        openingSince = Date.now();
+        stageText();
+        var tick = function() {
+          loadingHint.textContent = "Descompactando e preparando o menu · " + fmtClock(Date.now() - openingSince);
+        };
+        tick();
+        openingTimer = setInterval(tick, 500);
+      }
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', function(event) {
+          var d = event.data || {};
+          if (d.type === 'asleep-data-progress' && d.total > 0) {
+            if (window.__diagData) __diagData(d);
+            if (!downloadDone) {
+              var mb = Math.round(d.loaded / 1000000);
+              var totalMb = Math.round(d.total / 1000000);
+              loadingHint.textContent = mb + " de " + totalMb + " MB baixados";
+            }
+            showProgress(0.85 * d.loaded / d.total);
+            if (d.loaded >= d.total) startOpeningStage();
+          } else if (d.type === 'asleep-data-error') {
+            if (window.__diag) __diag('SW erro no download do .data');
+            loadingFailed = true;
+            if (openingTimer) clearInterval(openingTimer);
+            loadingText.textContent = "Falhou o download. Feche e abra de novo no Wi-Fi.";
+            loadingHint.style.display = "none";
+          }
+        });
+      }
+
+      // Shows a temporary message banner/ribbon for a few seconds, or
+      // a permanent error message on top of the canvas if type=='error'.
+      // If type=='warning', a yellow highlight color is used.
+      // Modify or remove this function to customize the visually presented
+      // way that non-critical warnings and error messages are presented to the
+      // user.
+      function unityShowBanner(msg, type) {
+        if (window.__diag) __diag('banner '+(type||'info')+': '+msg);
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') div.style = 'background: red; padding: 10px;';
+        else {
+          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
+          setTimeout(function() {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/ato1-webgl.loader.js";
+      var config = {
+        dataUrl: buildUrl + "/ato1-webgl.data.unityweb",
+        frameworkUrl: buildUrl + "/ato1-webgl.framework.js.unityweb",
+        codeUrl: buildUrl + "/ato1-webgl.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "BlackHoleGames",
+        productName: "Asleep",
+        productVersion: "2.1.2",
+        showBanner: unityShowBanner,
+        // Sem UnityCache/IndexedDB: o padrao grava o .data descompactado
+        // (~177 MB) no IndexedDB a cada abertura, concorrendo com a
+        // descompactacao/abertura do Unity no iOS. "no-store" desliga so
+        // esse cache do Unity; o cache HTTP das partes continua valendo.
+        cacheControl: function(url) { return "no-store"; },
+      };
+      // Limpa o UnityCache ja gravado em aberturas anteriores (so cache,
+      // nao mexe em save). Sem bloquear o carregamento se falhar.
+      try { if (window.indexedDB) indexedDB.deleteDatabase("UnityCache"); } catch (e) {}
+
+      // By default, Unity keeps WebGL canvas render target size matched with
+      // the DOM size of the canvas element (scaled by window.devicePixelRatio)
+      // Set this to false if you want to decouple this synchronization from
+      // happening inside the engine, and you would instead like to size up
+      // the canvas DOM size and WebGL render target sizes yourself.
+      // config.matchWebGLToCanvasSize = false;
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        // Mobile device style: fill the whole browser client area with the game canvas:
+
+        var meta = document.createElement('meta');
+        meta.name = 'viewport';
+        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
+        document.getElementsByTagName('head')[0].appendChild(meta);
+        container.className = "unity-mobile";
+        canvas.className = "unity-mobile";
+
+        // To lower canvas resolution on mobile devices to gain some
+        // performance, uncomment the following line:
+        // config.devicePixelRatio = 1;
+
+      } else {
+        // Desktop style: Render the game canvas in a window that can be maximized to fullscreen:
+
+        canvas.style.width = "960px";
+        canvas.style.height = "600px";
+      }
+
+      loadingBar.style.display = "flex";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onerror = () => { if (window.__diag) __diag('ERRO ao carregar loader.js'); };
+      script.onload = () => {
+        if (window.__diag) __diag('loader.js carregado');
+        (async () => {
+          if ('serviceWorker' in navigator) {
+            try {
+              await navigator.serviceWorker.register('sw.js?v=2');
+              if (window.__diag) __diag('SW registrado, controller '+(navigator.serviceWorker.controller?'sim':'nao'));
+              await navigator.serviceWorker.ready;
+              if (!navigator.serviceWorker.controller) {
+                await Promise.race([
+                  new Promise(r => navigator.serviceWorker
+                    .addEventListener('controllerchange', r, { once: true })),
+                  new Promise(r => setTimeout(r, 4000))
+                ]);
+              }
+              if (!navigator.serviceWorker.controller &&
+                  !sessionStorage.getItem('sw-reloaded')) {
+                sessionStorage.setItem('sw-reloaded', '1');
+                location.reload();
+                await new Promise(r => setTimeout(r, 60000));
+              }
+            } catch (e) { if (window.__diag) __diag('SW registro ERRO: '+e); console.warn('SW falhou', e); }
+          }
+        })().then(() => {
+        if (window.__diag) __diag('createUnityInstance chamado, controller '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'sim':'nao'));
+        createUnityInstance(canvas, config, (progress) => {
+          if (window.__diagUnityProgress) __diagUnityProgress(progress);
+          showProgress(progress);
+        }).then((unityInstance) => {
+          if (window.__diag) __diag('Unity instancia PRONTA');
+          if (openingTimer) clearInterval(openingTimer);
+          loadingBar.style.display = "none";
+          fullscreenButton.onclick = () => {
+            unityInstance.SetFullscreen(1);
+          };
+        }).catch((message) => {
+          if (window.__diag) __diag('Unity catch: '+message);
+          alert(message);
+        });
+        });
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
